@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.14.0](https://github.com/descope/descope-react-native/compare/v0.13.1...v0.14.0) (2026-12-05)
+
+
+### Features
+
+* bump SDKs and surface traceId on flow errors ([#190](https://github.com/descope/descope-react-native/issues/190)) ([8570021](https://github.com/descope/descope-react-native/commit/8570021f4a094a262bd91f59b8d87597eb22ae85))
+* send authenticatorAttachment in passkey finish requests on iOS ([#192](https://github.com/descope/descope-react-native/issues/192)) ([ec4b082](https://github.com/descope/descope-react-native/commit/ec4b0826fe4e61cac47d15de081a725934265567))
+* send x-descope-protocol-version 2 so logins can get ML-DSA session tokens ([#193](https://github.com/descope/descope-react-native/issues/193)) ([6cb4f39](https://github.com/descope/descope-react-native/commit/6cb4f39794f2a1414d9769986797970a0dab2ec5))
+
 ## [0.13.1](https://github.com/descope/descope-react-native/compare/v0.13.0...v0.13.1) (2026-09-08)
 
 
