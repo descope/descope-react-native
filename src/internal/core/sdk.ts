@@ -38,4 +38,6 @@ const parseCookies = async (mutableResponse: ExtendedResponse) => {
 const baseHeaders = {
   'x-descope-sdk-name': 'reactnative',
   'x-descope-sdk-version': version,
+  // tells Descope this client can handle ML-DSA session tokens; the project's keys decide what is issued
+  'x-descope-protocol-version': '2',
 }

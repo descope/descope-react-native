@@ -34,10 +34,10 @@ jest.mock('../src/internal/modules/nativeLogBridge', () => ({
 const NOW = 1_700_000_000_000
 const PROJECT = 'Pproject1234567890'
 
-const makeJwt = (expSeconds: number) => {
-  const header = Buffer.from(JSON.stringify({ alg: 'none', typ: 'JWT' })).toString('base64')
+const makeJwt = (expSeconds: number, alg = 'none', signature = 'signature') => {
+  const header = Buffer.from(JSON.stringify({ alg, typ: 'JWT' })).toString('base64')
   const payload = Buffer.from(JSON.stringify({ exp: expSeconds })).toString('base64')
-  return `${header}.${payload}.signature`
+  return `${header}.${payload}.${signature}`
 }
 
 const makeSession = (sessionExpSeconds: number, refreshExpSeconds = Math.floor(NOW / 1000) + 7 * 86400) => ({
@@ -292,6 +292,34 @@ describe('useSessionAutoRefresh (via AuthProvider)', () => {
     await advanceAndFlush(0)
     expect(refresh).toHaveBeenCalledTimes(1)
     expect(DescopeReactNative.saveItem).toHaveBeenCalled()
+  })
+
+  it('stores and refreshes an ML-DSA session JWT like a classical one', async () => {
+    // ML-DSA-44 signatures make the session JWT ~3.5 KB
+    const mlDsaJwt = (expSeconds: number) => makeJwt(expSeconds, 'ML-DSA-44', 'A'.repeat(3227))
+    const sessionExp = Math.floor(NOW / 1000) + 600
+    const newSessionExp = sessionExp + 1200
+    const newSessionJwt = mlDsaJwt(newSessionExp)
+    const refresh = jest
+      .fn()
+      .mockResolvedValueOnce({ ok: true, data: { sessionJwt: newSessionJwt } })
+      .mockResolvedValue({ ok: true, data: { sessionJwt: mlDsaJwt(newSessionExp + 3600) } })
+    const initial = { ...makeSession(sessionExp), sessionJwt: mlDsaJwt(sessionExp) }
+
+    await mountAuthProvider(refresh, initial)
+
+    await advanceAndFlush(600_000 - REFRESH_THRESHOLD_MS + 100)
+    expect(refresh).toHaveBeenCalledTimes(1)
+    expect(refresh).toHaveBeenCalledWith(initial.refreshJwt)
+    const saved = JSON.parse((DescopeReactNative.saveItem as jest.Mock).mock.calls.at(-1)[1])
+    expect(saved.sessionJwt).toBe(newSessionJwt)
+    expect(saved.refreshJwt).toBe(initial.refreshJwt)
+
+    // the next refresh is armed from the new ML-DSA token's exp
+    await advanceAndFlush(1_200_000 - 1000)
+    expect(refresh).toHaveBeenCalledTimes(1)
+    await advanceAndFlush(2000)
+    expect(refresh).toHaveBeenCalledTimes(2)
   })
 
   it('drops the auto-refresh result when manageSession runs mid-flight', async () => {
