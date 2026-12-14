@@ -103,9 +103,13 @@ import { useDescope, useSession } from '@descope/react-native-sdk'
 const descope = useDescope()
 const { manageSession } = useSession()
 
-const resp = await descope.otp.email.verify('andy@example.com', '123456')
-manageSession(resp.data)
+const resp = await descope.otp.verify.email('andy@example.com', '123456')
+if (resp.ok) await manageSession(resp.data)
 ```
+
+Make authentication calls through the `useDescope()` client rather than calling the Descope API directly.
+On iOS and Android the client reads the session and refresh tokens from the response cookies when your
+project manages tokens in cookies, so `resp.data` has a `refreshJwt` in either token response mode.
 
 The session manager can then be used at any time to ensure the session
 is valid and to authenticate outgoing requests to your backend with a
@@ -134,7 +138,7 @@ const descope = useDescope()
 const { session, clearSession } = useSession()
 
 await descope.logout(session.refreshJwt)
-await clearSession(resp.data)
+await clearSession()
 ```
 
 ### Accessing the Session
@@ -394,12 +398,13 @@ import { useCallback } from 'react'
 const App = () => {
   // NOTE - `useDescope`, `useSession`, should be used inside `AuthProvider` context,
   // and will throw an exception if this requirement is not met
-  const { session } = useSession()
+  const { session, clearSession } = useSession()
   const { logout } = useDescope()
 
-  const handleLogout = useCallback(() => {
-    logout()
-  }, [logout])
+  const handleLogout = useCallback(async () => {
+    await logout(session?.refreshJwt)
+    await clearSession()
+  }, [logout, clearSession, session])
 
   if (session) {
     return (
