@@ -10,6 +10,7 @@ import com.descope.android.DescopeSystemInfo
 import com.descope.internal.http.DescopeClient
 import com.descope.internal.others.ConsoleLogger
 import com.descope.internal.routes.Auth
+import com.descope.internal.routes.DeepLinkReceiver
 import com.descope.internal.routes.EnchantedLink
 import com.descope.internal.routes.Flow
 import com.descope.internal.routes.MagicLink
@@ -20,6 +21,7 @@ import com.descope.internal.routes.Password
 import com.descope.internal.routes.Push
 import com.descope.internal.routes.Sso
 import com.descope.internal.routes.Totp
+import com.descope.internal.routes.Wallet
 import com.descope.internal.others.with
 import com.descope.session.DescopeSessionManager
 import com.descope.session.SessionStorage
@@ -36,12 +38,15 @@ class DescopeSdk(context: Context, projectId: String, configure: DescopeConfig.(
     val sso: DescopeSso
     val passkey: DescopePasskey
     val password: DescopePassword
+    val wallet: DescopeWallet
     val push: DescopePush
     @Deprecated(message = "Use DescopeFlowView instead")
     val flow: DescopeFlow
 
     internal val config: DescopeConfig
     internal val client: DescopeClient
+    internal val deepLinkReceiver = DeepLinkReceiver()
+    internal var resume by deepLinkReceiver::resume
 
     init {
         if (Looper.getMainLooper().thread != Thread.currentThread()) {
@@ -59,10 +64,11 @@ class DescopeSdk(context: Context, projectId: String, configure: DescopeConfig.(
         totp = Totp(client)
         magicLink = MagicLink(client)
         enchantedLink = EnchantedLink(client)
-        oauth = OAuth(client)
-        sso = Sso(client)
+        oauth = OAuth(client, deepLinkReceiver)
+        sso = Sso(client, deepLinkReceiver)
         passkey = Passkey(client)
         password = Password(client)
+        wallet = Wallet(client)
         push = Push(client)
         flow = Flow(client)
         // init session manager
@@ -84,12 +90,6 @@ class DescopeSdk(context: Context, projectId: String, configure: DescopeConfig.(
 
     // Internal
 
-    /**
-     * While the flow is running this is set to a closure with a weak reference to
-     * the [DescopeFlowCoordinator] to provide it with the resume URI.
-     */
-    internal var resume: (Uri) -> Boolean = { false }
-
     private fun initDefaultManager(context: Context, config: DescopeConfig): DescopeSessionManager {
         val storage = SessionStorage(context.applicationContext, config.projectId, config.logger)
         return DescopeSessionManager(storage, auth, config.logger)
@@ -102,6 +102,6 @@ class DescopeSdk(context: Context, projectId: String, configure: DescopeConfig.(
         const val NAME = "DescopeAndroid"
 
         /** The Descope SDK version */
-        const val VERSION = "0.23.0" // x-release-please-version
+        const val VERSION = "0.26.0" // x-release-please-version
     }
 }

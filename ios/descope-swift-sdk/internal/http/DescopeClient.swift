@@ -144,6 +144,83 @@ final class DescopeClient: HTTPClient, @unchecked Sendable {
         ])
     }
     
+    // MARK: - Wallet
+
+    struct WalletStartResponse: JSONResponse, @unchecked Sendable {
+        var transactionId: String
+        var requests: [[String: Any]] = []
+
+        enum CodingKeys: String, CodingKey {
+            case transactionId
+        }
+
+        mutating func setValues(from data: Data, response: HTTPURLResponse) throws {
+            let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] ?? [:]
+            requests = json["requests"] as? [[String: Any]] ?? []
+        }
+    }
+
+    struct WalletFinishResponse: JSONResponse, @unchecked Sendable {
+        var walletId: String?
+        var docType: String?
+        var jurisdiction: String?
+        var claims: [String: Any] = [:]
+        var missing: [[String]] = []
+
+        enum CodingKeys: String, CodingKey {
+            case walletId, docType, jurisdiction
+        }
+
+        mutating func setValues(from data: Data, response: HTTPURLResponse) throws {
+            let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] ?? [:]
+            claims = json["claims"] as? [String: Any] ?? [:]
+            missing = (json["missing"] as? [[String: Any]] ?? []).compactMap { $0["path"] as? [String] }
+        }
+    }
+
+    func walletSignInStart(loginId: String, refreshJwt: String?, options: LoginOptions?) async throws(DescopeError) -> WalletStartResponse {
+        return try await post("auth/wallet/signin/start", headers: authorization(with: refreshJwt), body: [
+            "loginId": loginId,
+            "loginOptions": options?.dictValue,
+        ])
+    }
+
+    func walletSignInFinish(transactionId: String, protocol: String, response: String) async throws(DescopeError) -> JWTResponse {
+        return try await post("auth/wallet/signin/finish", body: [
+            "transactionId": transactionId,
+            "protocol": `protocol`,
+            "response": response,
+        ])
+    }
+
+    func walletEnrollStart(refreshJwt: String, claims: [DescopeWalletClaim]) async throws(DescopeError) -> WalletStartResponse {
+        return try await post("auth/wallet/update/start", headers: authorization(with: refreshJwt), body: [
+            "claims": claims.map { ["path": $0.path, "intentToRetain": $0.intentToRetain] },
+        ])
+    }
+
+    func walletEnrollFinish(transactionId: String, protocol: String, response: String) async throws(DescopeError) -> WalletFinishResponse {
+        return try await post("auth/wallet/update/finish", body: [
+            "transactionId": transactionId,
+            "protocol": `protocol`,
+            "response": response,
+        ])
+    }
+
+    func walletVerifyStart(claims: [DescopeWalletClaim]) async throws(DescopeError) -> WalletStartResponse {
+        return try await post("auth/wallet/verify/start", body: [
+            "claims": claims.map { ["path": $0.path, "intentToRetain": $0.intentToRetain] },
+        ])
+    }
+
+    func walletVerifyFinish(transactionId: String, protocol: String, response: String) async throws(DescopeError) -> WalletFinishResponse {
+        return try await post("auth/wallet/verify/finish", body: [
+            "transactionId": transactionId,
+            "protocol": `protocol`,
+            "response": response,
+        ])
+    }
+
     // MARK: - Password
     
     func passwordSignUp(loginId: String, password: String, details: SignUpDetails?) async throws(DescopeError) -> JWTResponse {
@@ -444,6 +521,7 @@ final class DescopeClient: HTTPClient, @unchecked Sendable {
         var refreshJwt: String?
         var user: UserResponse?
         var firstSeen: Bool?
+        var externalPasskey: Bool?
         var cookieDomain: String?
         var cookieName: String?
         var sessionCookieName: String?
@@ -453,7 +531,7 @@ final class DescopeClient: HTTPClient, @unchecked Sendable {
         // we enumerate the properties explicitly to skip over flowOutput, whose
         // arbitrary JSON object is populated separately in setValues below
         enum CodingKeys: String, CodingKey {
-            case sessionJwt, refreshJwt, user, firstSeen, cookieDomain, cookieName, sessionCookieName, externalToken
+            case sessionJwt, refreshJwt, user, firstSeen, externalPasskey, cookieDomain, cookieName, sessionCookieName, externalToken
         }
 
         mutating func setValues(from data: Data, response: HTTPURLResponse) throws {
@@ -589,6 +667,7 @@ final class DescopeClient: HTTPClient, @unchecked Sendable {
             "x-descope-platform-version": SystemInfo.osVersion,
             "x-descope-device": SystemInfo.device,
             "x-descope-project-id": config.projectId,
+            "x-descope-protocol-version": "2",
         ]
         if let appName = SystemInfo.appName, !appName.isEmpty {
             headers["x-descope-app-name"] = appName
