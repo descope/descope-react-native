@@ -12,6 +12,7 @@ public struct AuthenticationResponse: @unchecked Sendable {
     public var user: DescopeUser
     public var isFirstAuthentication: Bool
     public var flowOutput: [String: Any]
+    public var isExternalPasskey: Bool
 }
 
 /// Returned from the ``DescopeAuth/refreshSession(refreshJwt:)`` call.
@@ -46,6 +47,29 @@ public struct TOTPResponse: Sendable {
     public var image: Data
     #endif
     public var key: String
+}
+
+/// Returned from the ``DescopeWallet/enroll(refreshJwt:claims:)`` and ``DescopeWallet/verify(claims:)`` calls.
+///
+/// The ``claims`` dictionary holds the data elements the user disclosed, keyed by
+/// namespace and then element identifier, and ``missing`` lists the paths of requested elements that
+/// the wallet didn't disclose. The ``walletId`` identifies the enrollment, and is
+/// `nil` when verifying.
+public struct DescopeWalletDocument: @unchecked Sendable {
+    /// The identifier of the ID that was enrolled for the user, or `nil` when verifying.
+    public var walletId: String?
+
+    /// The document type of the ID, e.g., `org.iso.18013.5.1.mDL`.
+    public var docType: String
+
+    /// The jurisdiction that issued the ID, e.g., `US-CA`.
+    public var jurisdiction: String
+
+    /// The values of the requested claims that the wallet disclosed.
+    public var claims: [String: Any]
+
+    /// The paths of the requested claims that the wallet didn't disclose.
+    public var missing: [[String]]
 }
 
 /// Represents the rules for valid passwords.
