@@ -9,6 +9,7 @@
   </application>
 
   <queries>
+    <package android:name="com.google.android.gms" />
     <intent>
       <action android:name="android.intent.action.VIEW" />
       <category android:name="android.intent.category.BROWSABLE" />

@@ -5,11 +5,15 @@ import android.net.Uri
 import android.os.Build
 import androidx.annotation.RequiresApi
 import androidx.browser.customtabs.CustomTabsIntent
+import com.descope.Descope
 import com.descope.session.DescopeSession
 import com.descope.types.AuthenticationResponse
 import com.descope.types.DeliveryMethod
+import com.descope.types.DescopeException
 import com.descope.types.DescopeTenant
 import com.descope.types.DescopeUser
+import com.descope.types.DescopeWalletClaim
+import com.descope.types.DescopeWalletDocument
 import com.descope.types.EnchantedLinkResponse
 import com.descope.types.RevokeType
 import com.descope.types.OAuthProvider
@@ -661,6 +665,33 @@ interface DescopeOAuth {
     suspend fun exchange(code: String): AuthenticationResponse
 
     /**
+     * Authenticates the user with OAuth using a Custom Tab.
+     *
+     * This API is a convenience method that calls [signUpOrIn], presents the OAuth webpage
+     * using a Custom Tab, and then finally calls [exchange].
+     *
+     *     val authResponse = Descope.oauth.web(activity, OAuthProvider.Google)
+     *
+     * - **Important:** The redirect URL must open the app using a deep link, and the
+     *   app must pass the incoming URI to [Descope.handleUri]. See the README
+     *   for more information.
+     *
+     * Note: This is an asynchronous operation that performs network requests before and
+     * after displaying the Custom Tab. It is thus recommended to switch the user interface
+     * to a loading state before calling this function, otherwise the user might accidentally
+     * interact with the app when the Custom Tab is not being displayed.
+     *
+     * @param context the Activity context used to launch the Custom Tab.
+     * @param provider which provider to authenticate against.
+     * @param redirectUrl optional redirect URL. If null, the default redirect URL in Descope console will be used.
+     * @param options additional behaviors to perform during authentication.
+     * @param customTabsIntent optional [CustomTabsIntent] to customize the Custom Tab.
+     * @return an [AuthenticationResponse] upon successful authentication.
+     * @throws DescopeException.customTabCancelled if the Custom Tab is closed or cancelled by the user.
+     */
+    suspend fun web(context: Context, provider: OAuthProvider, redirectUrl: String? = null, options: List<SignInOptions>? = null, customTabsIntent: CustomTabsIntent? = null): AuthenticationResponse
+
+    /**
      * Authenticates the user using the native Sign in with Google dialog.
      *
      * This API enables a more streamlined user experience than the equivalent browser
@@ -731,6 +762,33 @@ interface DescopeSso {
      * @return an [AuthenticationResponse] upon successful verification.
      */
     suspend fun exchange(code: String): AuthenticationResponse
+
+    /**
+     * Authenticates the user with SSO using a Custom Tab.
+     *
+     * This API is a convenience method that calls [start], presents the SSO webpage
+     * using a Custom Tab, and then finally calls [exchange].
+     *
+     *     val authResponse = Descope.sso.web(activity, "user@acme.com")
+     *
+     * - **Important:** The redirect URL must open the app using a deep link, and the
+     *   app must pass the incoming URI to [Descope.handleUri]. See the README
+     *   for more information.
+     *
+     * Note: This is an asynchronous operation that performs network requests before and
+     * after displaying the Custom Tab. It is thus recommended to switch the user interface
+     * to a loading state before calling this function, otherwise the user might accidentally
+     * interact with the app when the Custom Tab is not being displayed.
+     *
+     * @param context the Activity context used to launch the Custom Tab.
+     * @param emailOrTenantId an email address that belongs to a tenant or a tenant ID.
+     * @param redirectUrl optional redirect URL. If null, the default redirect URL in Descope console will be used.
+     * @param options additional behaviors to perform during authentication.
+     * @param customTabsIntent optional [CustomTabsIntent] to customize the Custom Tab.
+     * @return an [AuthenticationResponse] upon successful authentication.
+     * @throws DescopeException.customTabCancelled if the Custom Tab is closed or cancelled by the user.
+     */
+    suspend fun web(context: Context, emailOrTenantId: String, redirectUrl: String? = null, options: List<SignInOptions>? = null, customTabsIntent: CustomTabsIntent? = null): AuthenticationResponse
 }
 
 /**
@@ -792,6 +850,66 @@ interface DescopePasskey {
      */
     @RequiresApi(Build.VERSION_CODES.P)
     suspend fun add(context: Context, loginId: String, refreshJwt: String)
+}
+
+/**
+ * Authenticate users using IDs in digital wallets.
+ *
+ * The operations in this interface are all suspending functions that perform network
+ * requests before and after displaying the wallet's view. It is thus recommended to
+ * switch the user interface to a loading state before calling these functions, otherwise
+ * the user might accidentally interact with the app when the wallet view is not being displayed.
+ *
+ * Cancelling a call doesn't dismiss the wallet view, which stays open until the user closes it.
+ *
+ * - **Important**: Before wallet requests are possible, add your app's signing certificate
+ * fingerprints to the wallet settings in the Descope console.
+ */
+interface DescopeWallet {
+    /**
+     * Whether wallet requests are supported on this device.
+     *
+     * @param context The Android context being run.
+     * @return `true` on API 28 and later with a version of Google Play services that supports digital credentials.
+     */
+    fun isSupported(context: Context): Boolean
+
+    /**
+     * Authenticates an existing user by prompting for an ID they previously enrolled.
+     *
+     * @param context The Android context being run - should be an Activity context.
+     * @param loginId What identifies the user when logging in.
+     * @param options Additional behaviors to perform during authentication.
+     * @return An [AuthenticationResponse] value upon successful authentication.
+     * @throws DescopeException.walletCancelled if the user cancels the wallet view or has no matching ID.
+     */
+    @RequiresApi(Build.VERSION_CODES.P)
+    suspend fun signIn(context: Context, loginId: String, options: List<SignInOptions>? = null): AuthenticationResponse
+
+    /**
+     * Updates an existing user by enrolling an ID from their digital wallet as an authentication method.
+     *
+     * @param context The Android context being run - should be an Activity context.
+     * @param refreshJwt The `refreshJwt` from an active [DescopeSession].
+     * @param claims Additional claims to request from the ID.
+     * @return A [DescopeWalletDocument] value with the enrolled ID's details and claims.
+     * @throws DescopeException.walletCancelled if the user cancels the wallet view or has no matching ID.
+     */
+    @RequiresApi(Build.VERSION_CODES.P)
+    suspend fun enroll(context: Context, refreshJwt: String, claims: List<DescopeWalletClaim> = emptyList()): DescopeWalletDocument
+
+    /**
+     * Verifies an ID from the user's digital wallet without authenticating them.
+     *
+     * The returned claims aren't signed, so your backend shouldn't accept them from the app as proof.
+     *
+     * @param context The Android context being run - should be an Activity context.
+     * @param claims The claims to request from the ID, or the project's default claims when empty.
+     * @return A [DescopeWalletDocument] value with the verified ID's details and claims.
+     * @throws DescopeException.walletCancelled if the user cancels the wallet view or has no matching ID.
+     */
+    @RequiresApi(Build.VERSION_CODES.P)
+    suspend fun verify(context: Context, claims: List<DescopeWalletClaim> = emptyList()): DescopeWalletDocument
 }
 
 /**

@@ -37,6 +37,8 @@ import com.descope.internal.routes.isWebAuthnSupported
 import com.descope.internal.routes.nativeAuthorization
 import com.descope.internal.routes.performAssertion
 import com.descope.internal.routes.performRegister
+import com.descope.internal.routes.performWalletRequest
+import com.descope.internal.routes.WalletResult
 import com.descope.sdk.DescopeLogger
 import com.descope.sdk.DescopeSdk
 import com.descope.session.DescopeSession
@@ -155,7 +157,7 @@ class DescopeFlowCoordinator(val webView: WebView) {
         }
         val session = currentSession
         if (session != null) {
-            handleSuccess(AuthenticationResponse(sessionToken = session.sessionToken, refreshToken = session.refreshToken, user = session.user, isFirstAuthentication = false, flowOutput = jwtServerResponse?.flowOutput ?: emptyMap()))
+            handleSuccess(AuthenticationResponse(sessionToken = session.sessionToken, refreshToken = session.refreshToken, user = session.user, isFirstAuthentication = false, flowOutput = jwtServerResponse?.flowOutput ?: emptyMap(), isExternalPasskey = jwtServerResponse?.externalPasskey ?: false))
             return
         }
         handleError(DescopeException.flowFailed.with(message = "No valid authentication tokens found"))
@@ -296,8 +298,15 @@ class DescopeFlowCoordinator(val webView: WebView) {
                 is FlowBridgeRequest.WebAuth -> handleWebAuth(request)
                 is FlowBridgeRequest.WebAuthnCreate -> handleWebAuthnCreate(request)
                 is FlowBridgeRequest.WebAuthnGet -> handleWebAuthnGet(request)
+                is FlowBridgeRequest.WalletGet -> handleWalletGet(request)
+                is FlowBridgeRequest.Unsupported -> handleUnsupported(request)
             }
         }
+    }
+
+    private fun handleUnsupported(request: FlowBridgeRequest.Unsupported) {
+        logger.error("Unsupported native request in flow", request.type)
+        sendResponse(FlowBridgeResponse.Failure("BridgeRequestUnsupported", request.type))
     }
 
     private suspend fun handleOAuthNative(request: FlowBridgeRequest.OAuthNative) {
@@ -387,6 +396,18 @@ class DescopeFlowCoordinator(val webView: WebView) {
                 }
             }
             sendResponse(FlowBridgeResponse.Failure(failure))
+        }
+    }
+
+    private suspend fun handleWalletGet(request: FlowBridgeRequest.WalletGet) {
+        logger.info("Requesting an ID from a wallet")
+        val result = performWalletRequest(webView.context, request.requests)
+        when (result) {
+            is WalletResult.Presentation -> sendResponse(FlowBridgeResponse.Wallet(request.transactionId, result.protocol, result.response))
+            is WalletResult.Failure -> {
+                logger.info("Wallet request did not return an ID", result.failure, result.reason)
+                sendResponse(FlowBridgeResponse.Failure(result.failure, result.reason, result.message))
+            }
         }
     }
 
