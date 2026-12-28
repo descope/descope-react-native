@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.14.1](https://github.com/descope/descope-react-native/compare/v0.14.0...v0.14.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* bump native SDKs to only exchange flow bridge messages with the flow page ([#195](https://github.com/descope/descope-react-native/issues/195)) ([79c0a90](https://github.com/descope/descope-react-native/commit/79c0a906c288bdfe5c214361b7cfba16e3be7f81))
+
 ## [0.14.0](https://github.com/descope/descope-react-native/compare/v0.13.1...v0.14.0) (2026-12-05)
 
 
